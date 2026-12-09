@@ -23,11 +23,7 @@ return [
     'checkers' => [
 
         /*
-        |--------------------------------------------------------------------------
         | Which permissions checker to use.
-        |--------------------------------------------------------------------------
-        |
-        | Defines if you want to use the roles and permissions checker.
         | Available:
         | - default: Check for the roles and permissions using the method that Laratrust
         |            has always used.
@@ -38,16 +34,10 @@ return [
         'user' => 'default',
 
         /*
-        |--------------------------------------------------------------------------
         | Which role checker to use.
-        |--------------------------------------------------------------------------
-        |
-        | Defines if you want to use the roles and permissions checker.
         | Available:
-        | - default: Check for the roles and permissions using the method that Laratrust
-                     has always used.
-        | - query: Check for the roles and permissions using direct queries to the database.
-        |          This method doesn't support cache yet.
+        | - default
+        | - query
         | - class that extends Laratrust\Checkers\Role\RoleChecker
         */
         'role' => 'default',
@@ -64,23 +54,13 @@ return [
     */
     'cache' => [
         /*
-        |--------------------------------------------------------------------------
-        | Use cache in the package
-        |--------------------------------------------------------------------------
-        |
         | Defines if Laratrust will use Laravel's Cache to cache the roles and permissions.
         | NOTE: Currently the database check does not use cache.
-        |
         */
         'enabled' => env('LARATRUST_ENABLE_CACHE', env('APP_ENV') === 'production'),
 
         /*
-        |--------------------------------------------------------------------------
-        | Time to store in cache Laratrust's roles and permissions.
-        |--------------------------------------------------------------------------
-        |
-        | Determines the time in SECONDS to store Laratrust's roles and permissions in the cache.
-        |
+        | Time in SECONDS to store Laratrust's roles and permissions in the cache.
         */
         'expiration_time' => 3600,
     ],
@@ -89,11 +69,6 @@ return [
     |--------------------------------------------------------------------------
     | Laratrust User Models
     |--------------------------------------------------------------------------
-    |
-    | This is the array that contains the information of the user models.
-    | This information is used in the add-trait command, for the roles and
-    | permissions relationships with the possible user models, and the
-    | administration panel to add roles and permissions to the users.
     |
     | The key in the array is the name of the relationship inside the roles and permissions.
     |
@@ -108,8 +83,6 @@ return [
     |--------------------------------------------------------------------------
     |
     | These are the models used by Laratrust to define the roles, permissions and teams.
-    | If you want the Laratrust models to be in a different namespace or
-    | to have a different name, you can do it here.
     |
     */
     'models' => [
@@ -119,9 +92,10 @@ return [
         'permission' => \App\Models\Permission::class,
 
         /**
-         * Will be used only if the teams functionality is enabled.
+         * Business is our "team" for Laratrust.
+         * Jetstream's own App\Models\Team is left untouched.
          */
-        'team' => \App\Models\Team::class,
+        'team' => \App\Models\Business::class,
     ],
 
     /*
@@ -139,9 +113,9 @@ return [
         'permissions' => 'permissions',
 
         /**
-         * Will be used only if the teams functionality is enabled.
+         * 'businesses' instead of 'teams' so it doesn't clash with Jetstream's teams table.
          */
-        'teams' => 'teams',
+        'teams' => 'businesses',
 
         'role_user' => 'role_user',
 
@@ -170,14 +144,14 @@ return [
         'role' => 'role_id',
 
         /**
-         * Role foreign key on Laratrust's permission_user and permission_role tables.
+         * Permission foreign key on Laratrust's permission_user and permission_role tables.
          */
         'permission' => 'permission_id',
 
         /**
-         * Role foreign key on Laratrust's role_user and permission_user tables.
+         * Business foreign key on Laratrust's role_user and permission_user tables.
          */
-        'team' => 'team_id',
+        'team' => 'business_id',
     ],
 
     /*
@@ -231,25 +205,14 @@ return [
 
     'teams' => [
         /*
-        |--------------------------------------------------------------------------
-        | Use teams feature in the package
-        |--------------------------------------------------------------------------
-        |
-        | Defines if Laratrust will use the teams feature.
-        | Please check the docs to see what you need to do in case you have the package already configured.
-        |
+        | Defines if Laratrust will use the teams feature (here: businesses).
         */
-        'enabled' => false,
+        'enabled' => true,
 
         /*
-        |--------------------------------------------------------------------------
-        | Strict check for roles/permissions inside teams
-        |--------------------------------------------------------------------------
-        |
-        | Determines if a strict check should be done when checking if a role or permission is added inside a team.
-        | If it's false, when checking a role/permission without specifying the team,
-        | it will check only if the user has added that role/permission ignoring the team.
-        |
+        | If false, checking a role/permission without specifying the team
+        | only checks that the user has it, ignoring the team.
+        | Global roles (e.g. superadmin, added without a business) keep working.
         */
         'strict_check' => false,
     ],
@@ -274,97 +237,55 @@ return [
     */
     'panel' => [
         /*
-        |--------------------------------------------------------------------------
-        | Laratrust Panel Register
-        |--------------------------------------------------------------------------
-        |
-        | This manages if routes used for the admin panel should be registered.
-        | Turn this value to false if you don't want to use Laratrust admin panel
-        |
+        | Turn this to false if you don't want to use Laratrust admin panel.
+        | Only superadmin should ever reach it.
         */
         'register' => true,
 
         /*
-        |--------------------------------------------------------------------------
-        | Laratrust Panel Domain
-        |--------------------------------------------------------------------------
-        |
-        | This is the Domain Laratrust panel for roles and permissions
-        | will be accessible from.
-        |
+        | Domain the Laratrust panel will be accessible from.
         */
         'domain' => env('LARATRUST_PANEL_DOMAIN'),
 
         /*
-        |--------------------------------------------------------------------------
-        | Laratrust Panel Path
-        |--------------------------------------------------------------------------
-        |
-        | This is the URI path where Laratrust panel for roles and permissions
-        | will be accessible from.
-        |
+        | URI path where the Laratrust panel will be accessible from.
         */
         'path' => 'laratrust',
 
         /*
-        |--------------------------------------------------------------------------
-        | Laratrust Panel Path
-        |--------------------------------------------------------------------------
-        |
-        | The route where the go back link should point
-        |
+        | The route where the go back link should point.
         */
         'go_back_route' => '/',
 
         /*
-        |--------------------------------------------------------------------------
-        | Laratrust Panel Route Middleware
-        |--------------------------------------------------------------------------
-        |
-        | These middleware will get added onto each Laratrust panel route.
-        |
+        | Middleware added onto each Laratrust panel route.
+        | Role name must match the one created in your seeder.
         */
-        // 'middleware' => ['web'],
-        'middleware' => ['web', 'auth', 'role:superadministrator'],
+        'middleware' => ['web', 'auth', 'role:superadmin'],
 
         /*
-        |--------------------------------------------------------------------------
-        | Enable permissions assignment
-        |--------------------------------------------------------------------------
-        |
         | Enable/Disable the permissions assignment to the users.
-        |
         */
         'assign_permissions_to_user' => true,
 
         /*
-        |--------------------------------------------------------------------------
-        | Enable permissions creation
-        |--------------------------------------------------------------------------
-        |
         | Enable/Disable the possibility to create permissions from the panel.
-        |
         */
         'create_permissions' => true,
 
         /*
-        |--------------------------------------------------------------------------
-        | Add restriction to roles in the panel
-        |--------------------------------------------------------------------------
-        |
         | Configure which roles can not be editable, deletable and removable.
         | To add a role to the restriction, use name of the role here.
-        |
         */
         'roles_restrictions' => [
             // The user won't be able to remove roles already assigned to users.
-            'not_removable' => [],
+            'not_removable' => ['superadmin'],
 
             // The user won't be able to edit the role and the permissions assigned.
-            'not_editable' => [],
+            'not_editable' => ['superadmin'],
 
             // The user won't be able to delete the role.
-            'not_deletable' => [],
+            'not_deletable' => ['superadmin'],
         ],
     ],
 ];

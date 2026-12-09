@@ -8,18 +8,20 @@ class LoginRedirectResponse implements LoginResponseContract
 {
     public function toResponse($request)
     {
-        // dd('lala');
         $user = auth()->user();
-        // dd($user->hasRole('admin'));
 
-        if ($user->hasRole('administrator')) {
-            return redirect()->intended('/admin/dashboard');
-        } elseif ($user->hasRole('superadministrator')) {
+        if ($user->hasRole('superadmin')) {
             return redirect()->intended('/superadmin/dashboard');
-        } elseif ($user->hasRole('employee')) {
-            return redirect()->intended('/employee/dashboard');
-        }else {
-            return redirect()->intended('/customer/dashboard');
         }
+
+        if ($user->hasRole('admin')) {
+            return redirect()->intended('/admin/dashboard');
+        }
+
+        if ($user->hasRole('employee')) {
+            return redirect()->intended('/employee/dashboard');
+        }
+
+        return redirect()->intended('/customer/dashboard');
     }
 }

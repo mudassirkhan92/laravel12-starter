@@ -2,102 +2,90 @@
 
 namespace Database\Seeders;
 
-use Illuminate\Support\Facades\Schema;
+use App\Models\Business;
+use App\Models\Permission;
+use App\Models\Role;
+use App\Models\User;
 use Illuminate\Database\Seeder;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Config;
 
 class LaratrustSeeder extends Seeder
 {
-    /**
-     * Run the database seeds.
-     *
-     * @return void
-     */
-    public function run()
+    public function run(): void
     {
-        $this->truncateLaratrustTables();
+        // ---- 1. Permissions: module-action ----
+        $modules = ['products', 'orders', 'users'];
+        $actions = ['view', 'create', 'update', 'delete'];
+        $all = [];
 
-        $config = Config::get('laratrust_seeder.roles_structure');
-
-        if ($config === null) {
-            $this->command->error("The configuration has not been published. Did you run `php artisan vendor:publish --tag=\"laratrust-seeder\"`");
-            $this->command->line('');
-            return false;
+        foreach ($modules as $module) {
+            foreach ($actions as $action) {
+                $name = "$module-$action";
+                Permission::firstOrCreate(['name' => $name], [
+                    'display_name' => ucfirst($action).' '.ucfirst($module),
+                    'description'  => ucfirst($action).' '.ucfirst($module),
+                ]);
+                $all[] = $name;
+            }
         }
 
-        $mapPermission = collect(config('laratrust_seeder.permissions_map'));
+        // ---- 2. Roles ----
+        $structure = [
+            // superadmin ko permissions ki zaroorat nahi (Gate::before + role:superadmin)
+            'superadmin' => [],
+            'admin'      => $all,
+            'employee'   => [
+                'products-view', 'products-create', 'products-update',
+                'orders-view', 'orders-create', 'orders-update',
+            ],
+            'customer'   => ['products-view', 'orders-view', 'orders-create'],
+        ];
 
-        foreach ($config as $key => $modules) {
-
-            // Create a new role
-            $role = \App\Models\Role::firstOrCreate([
-                'name' => $key,
-                'display_name' => ucwords(str_replace('_', ' ', $key)),
-                'description' => ucwords(str_replace('_', ' ', $key))
+        foreach ($structure as $name => $perms) {
+            $role = Role::firstOrCreate(['name' => $name], [
+                'display_name' => ucwords($name),
+                'description'  => ucwords($name),
             ]);
-            $permissions = [];
+            $role->syncPermissions($perms);
+        }
 
-            $this->command->info('Creating Role '. strtoupper($key));
+        // ---- 3. SuperAdmin (global role, koi business nahi) ----
+        $super = $this->makeUser('Super Admin', 'superadmin@app.com', null);
+        if (! $super->hasRole('superadmin')) {
+            $super->addRole('superadmin');
+        }
 
-            // Reading role permission modules
-            foreach ($modules as $module => $value) {
+        // ---- 4. Do demo businesses (isolation test ke liye) ----
+        foreach ([
+            'demo' => 'Demo Business',
+            'acme' => 'Acme Traders',
+        ] as $slug => $title) {
+            $business = Business::firstOrCreate(['name' => $slug], ['display_name' => $title]);
 
-                foreach (explode(',', $value) as $perm) {
-
-                    $permissionValue = $mapPermission->get($perm);
-
-                    $permissions[] = \App\Models\Permission::firstOrCreate([
-                        'name' => $module . '-' . $permissionValue,
-                        'display_name' => ucfirst($permissionValue) . ' ' . ucfirst($module),
-                        'description' => ucfirst($permissionValue) . ' ' . ucfirst($module),
-                    ])->id;
-
-                    $this->command->info('Creating Permission to '.$permissionValue.' for '. $module);
-                }
-            }
-
-            // Add all permissions to the role
-            $role->permissions()->sync($permissions);
-
-            if (Config::get('laratrust_seeder.create_users')) {
-                $this->command->info("Creating '{$key}' user");
-                // Create default user for each role
-                $user = \App\Models\User::create([
-                    'name' => ucwords(str_replace('_', ' ', $key)),
-                    'email' => $key.'@app.com',
-                    'password' => bcrypt('password')
-                ]);
-                $user->addRole($role);
-            }
-
+            $this->assign($this->makeUser("$title Admin",    "admin@$slug.test",    $business), 'admin',    $business);
+            $this->assign($this->makeUser("$title Employee", "employee@$slug.test", $business), 'employee', $business);
+            $this->assign($this->makeUser("$title Customer", "customer@$slug.test", $business), 'customer', $business);
         }
     }
 
-    /**
-     * Truncates all the laratrust tables and the users table
-     *
-     * @return  void
-     */
-    public function truncateLaratrustTables()
+    private function makeUser(string $name, string $email, ?Business $business): User
     {
-        $this->command->info('Truncating User, Role and Permission tables');
-        Schema::disableForeignKeyConstraints();
+        $user = User::firstOrNew(['email' => $email]);
 
-        DB::table('permission_role')->truncate();
-        DB::table('permission_user')->truncate();
-        DB::table('role_user')->truncate();
-
-        if (Config::get('laratrust_seeder.truncate_tables')) {
-            DB::table('roles')->truncate();
-            DB::table('permissions')->truncate();
-
-            if (Config::get('laratrust_seeder.create_users')) {
-                $usersTable = (new \App\Models\User)->getTable();
-                DB::table($usersTable)->truncate();
-            }
+        if (! $user->exists) {
+            $user->name = $name;
+            $user->password = 'password';          // 'hashed' cast hash kar dega (sirf dev ke liye)
+            $user->email_verified_at = now();
+            $user->business_id = $business?->id;
+            $user->save();
         }
 
-        Schema::enableForeignKeyConstraints();
+        return $user;
+    }
+
+    private function assign(User $user, string $role, Business $business): void
+    {
+        if (! $user->hasRole($role, $business)) {
+            $user->addRole($role, $business);
+        }
     }
 }
